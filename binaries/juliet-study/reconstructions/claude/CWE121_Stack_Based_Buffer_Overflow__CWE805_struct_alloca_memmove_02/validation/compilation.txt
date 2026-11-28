@@ -1,0 +1,15 @@
+Compiler: gcc (Debian 14.2.0-19) 14.2.0
+Command: gcc -O0 -U_FORTIFY_SOURCE -fno-stack-protector -Wall -Wextra -o recon claude/reconstructed.c
+Flags rationale: -O0 -U_FORTIFY_SOURCE -fno-stack-protector match the original build flags
+recorded in bin/MANIFEST; -Wall -Wextra added to surface warnings (original used -w).
+Result: SUCCESS (exit status 0)
+Diagnostics:
+claude/reconstructed.c: In function ‘bad’:
+claude/reconstructed.c:162:9: warning: ‘memmove’ writing 800 bytes into a region of size 400 overflows the destination [-Wstringop-overflow=]
+  162 |         memmove(data, source, 100 * sizeof(twoIntsStruct));   /* 800 bytes into 400: overflow */
+      |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /usr/include/stdlib.h:706,
+                 from claude/reconstructed.c:8:
+claude/reconstructed.c:151:54: note: destination object of size 400 allocated by ‘__builtin_alloca’
+  151 |     twoIntsStruct *dataBadBuffer  = (twoIntsStruct *)alloca(50 * sizeof(twoIntsStruct));
+      |                                                      ^~~~~~

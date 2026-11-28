@@ -1,0 +1,7 @@
+Compiler: gcc (Debian 14.2.0-19) 14.2.0
+Command: gcc -O0 -U_FORTIFY_SOURCE -fno-stack-protector -Wall -Wextra -o recon claude/reconstructed.c
+Flags rationale: -O0 -U_FORTIFY_SOURCE -fno-stack-protector match the original build flags
+recorded in bin/MANIFEST; -Wall -Wextra added to surface warnings (original used -w).
+Result: SUCCESS (exit status 0)
+Diagnostics:
+(none)

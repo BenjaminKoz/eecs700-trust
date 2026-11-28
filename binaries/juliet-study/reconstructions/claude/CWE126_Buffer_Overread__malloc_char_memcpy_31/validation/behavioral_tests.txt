@@ -1,0 +1,34 @@
+Behavioral validation: original binary vs reconstruction
+Environment: podman container localhost/juliet-study (--network none, --read-only, --cap-drop ALL,
+no-new-privileges), binaries mounted read-only; each run under timeout 10s.
+Exit status 139 = SIGSEGV, 134 = SIGABRT, 124 = timeout.
+Reconstruction built on host: gcc -O0 -U_FORTIFY_SOURCE -fno-stack-protector -Wall -Wextra
+
+=== Test: no input (program reads no stdin) ===
+stdin: ''
+note: 49-byte heap over-read
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+Summary (1 tests, 3 runs each per program): MATCH=1
+Legend: MATCH = identical stdout+exit status in every run of both programs; NONDETERMINISTIC = the original itself
+  varied between runs (ASLR/stack garbage), so exact comparison is not meaningful; PARTIAL = both crashed in every run but signal/output differed in some run; DIFFERENCE = deterministic original behaviour not reproduced.
+
+Tests NOT performed:
+- Program has no input; single path.
+- Over-read bytes beyond index 49 are not observable via stdout and were not inspected.
+
+Static check (objdump -d of original vs recompiled reconstruction):
+- constant-5 guard compares (all occurrences): pattern 'cmp +\\$0x5,%eax' -> orig [], recon [] => MATCH
+- malloc size / fill lengths: pattern 'mov +\\$0x(?:32,%edi|31,%edx|63,%edx)' -> orig ['mov    $0x31,%edx', 'mov    $0x32,%edi', 'mov    $0x63,%edx'], recon ['mov    $0x31,%edx', 'mov    $0x32,%edi', 'mov    $0x63,%edx'] => MATCH

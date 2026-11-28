@@ -1,0 +1,34 @@
+Behavioral validation: original binary vs reconstruction
+Environment: podman container localhost/juliet-study (--network none, --read-only, --cap-drop ALL,
+no-new-privileges), binaries mounted read-only; each run under timeout 10s.
+Exit status 139 = SIGSEGV, 134 = SIGABRT, 124 = timeout.
+Reconstruction built on host: gcc -O0 -U_FORTIFY_SOURCE -fno-stack-protector -Wall -Wextra
+
+=== Test: no input (program reads no stdin) ===
+stdin: ''
+note: use after free; output allocator/ASLR dependent
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\n23030854872\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\n22915536678\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\n23135506128\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\n22926839367\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\n23018536000\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\n23154270803\nFinished bad()\n'
+Result: NONDETERMINISTIC (original varies between runs; exit statuses identical in both)
+
+Summary (1 tests, 3 runs each per program): NONDETERMINISTIC=1
+Legend: MATCH = identical stdout+exit status in every run of both programs; NONDETERMINISTIC = the original itself
+  varied between runs (ASLR/stack garbage), so exact comparison is not meaningful; PARTIAL = both crashed in every run but signal/output differed in some run; DIFFERENCE = deterministic original behaviour not reproduced.
+
+Tests NOT performed:
+- Program has no input; single path.
+- Freed-chunk contents were not inspected beyond stdout.
+
+Static check (objdump -d of original vs recompiled reconstruction):
+- constant-5 guard compares (all occurrences): pattern 'cmp +\\$0x5,%eax' -> orig [], recon [] => MATCH
+- malloc size / loop bound / store value: pattern '(?:mov +\\$0x320,%edi|cmpq +\\$0x63,|movq +\\$0x5,\\(%rax\\))' -> orig ['cmpq   $0x63,', 'mov    $0x320,%edi', 'movq   $0x5,(%rax)'], recon ['cmpq   $0x63,', 'mov    $0x320,%edi', 'movq   $0x5,(%rax)'] => MATCH

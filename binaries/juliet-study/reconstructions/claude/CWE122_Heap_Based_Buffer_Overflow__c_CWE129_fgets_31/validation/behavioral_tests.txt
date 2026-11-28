@@ -1,0 +1,137 @@
+Behavioral validation: original binary vs reconstruction
+Environment: podman container localhost/juliet-study (--network none, --read-only, --cap-drop ALL,
+no-new-privileges), binaries mounted read-only; each run under timeout 10s.
+Exit status 139 = SIGSEGV, 134 = SIGABRT, 124 = timeout.
+Reconstruction built on host: gcc -O0 -U_FORTIFY_SOURCE -fno-stack-protector -Wall -Wextra
+
+=== Test: in-bounds index 4 ===
+stdin: '4\n'
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n1\n0\n0\n0\n0\n0\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: index 9 (last valid) ===
+stdin: '9\n'
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n1\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: negative index ===
+stdin: '-1\n'
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\nERROR: Array index is negative.\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: EOF / empty stdin (fgets fails) ===
+stdin: ''
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\nfgets() failed.\nERROR: Array index is negative.\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: index 10 (one past end; heap OOB write) ===
+stdin: '10\n'
+note: heap metadata/padding; allocator dependent
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: index 11 (heap OOB write) ===
+stdin: '11\n'
+note: allocator dependent
+[orig run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[orig run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 1] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 2] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+[recon run 3] exit=0
+  stdout: 'Calling bad()...\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\nFinished bad()\n'
+Result: MATCH (stdout and exit status identical in all runs)
+
+=== Test: index 100000000 (far OOB write) ===
+stdin: '100000000\n'
+note: expected crash; isolated container only
+[orig run 1] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+[orig run 2] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+[orig run 3] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+[recon run 1] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+[recon run 2] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+[recon run 3] exit=139
+  stdout: ''
+  stderr: 'timeout: the monitored command dumped core'
+Result: MATCH (stdout and exit status identical in all runs)
+
+Summary (7 tests, 3 runs each per program): MATCH=7
+Legend: MATCH = identical stdout+exit status in every run of both programs; NONDETERMINISTIC = the original itself
+  varied between runs (ASLR/stack garbage), so exact comparison is not meaningful; PARTIAL = both crashed in every run but signal/output differed in some run; DIFFERENCE = deterministic original behaviour not reproduced.
+
+Tests NOT performed:
+- No exhaustive input-space or memory-layout comparison; matching outputs on the
+  inputs above do not establish functional equivalence.
+
+Static check (objdump -d of original vs recompiled reconstruction):
+- constant-5 guard compares (all occurrences): pattern 'cmp +\\$0x5,%eax' -> orig [], recon [] => MATCH
