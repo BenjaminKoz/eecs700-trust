@@ -1,4 +1,6 @@
 FROM docker.io/library/debian:trixie
 
-# The analysis only requires clang (for the scan-build and ASan) and gcc.
-RUN apt-get update && apt-get install -y gcc clang && rm -rf /var/lib/apt/lists/*
+# gcc + clang: the C analysis (scan-build and ASan).
+# rustc + cargo: the Q2 Rust-translation pipeline builds and fuzzes the Rust port
+# in-container. Debian trixie ships a stable toolchain, so no rustup/network needed.
+RUN apt-get update && apt-get install -y gcc clang rustc cargo && rm -rf /var/lib/apt/lists/*
