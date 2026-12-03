@@ -1,0 +1,80 @@
+# Compilation of the Rust port (CWE416_Use_After_Free__malloc_free_char_06)
+rustc: rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo: cargo 1.85.1 (d73d2caf9 2024-12-31)
+environment: localhost/juliet-study container (Debian trixie), --network none, no external crates
+
+## cargo build  (in claude/)
+   Compiling cwe416_use_after_free__malloc_free_char_06 v0.1.0 (/work/translations/case2/claude/CWE416_Use_After_Free__malloc_free_char_06/claude)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## cargo build --release (in claude/)
+   Compiling cwe416_use_after_free__malloc_free_char_06 v0.1.0 (/work/translations/case2/claude/CWE416_Use_After_Free__malloc_free_char_06/claude)
+    Finished `release` profile [optimized] target(s) in 0.17s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## Literal transliteration experiment (not part of the port)
+Two minimal crates that transliterate the double-free and use-after-free sequences read from
+the disassembly without the Option-slot model, built with the same toolchain in the same
+container (--network none). Both are rejected by the borrow checker with E0382:
+
+### df: cargo build --offline (literal transliteration, expected to be rejected)
+// Literal (non-Option) transliteration of the double-free sequence seen in the
+// disassembly: data = malloc(100); free(data); free(data);
+fn main() {
+    let data: Vec<u8> = vec![0u8; 100]; // malloc(0x64)
+    drop(data); // first CALL free
+    drop(data); // second CALL free on the same pointer
+}
+   Compiling literal_double_free v0.1.0 (/lit/df)
+error[E0382]: use of moved value: `data`
+ --> src/main.rs:6:10
+  |
+4 |     let data: Vec<u8> = vec![0u8; 100]; // malloc(0x64)
+  |         ---- move occurs because `data` has type `Vec<u8>`, which does not implement the `Copy` trait
+5 |     drop(data); // first CALL free
+  |          ---- value moved here
+6 |     drop(data); // second CALL free on the same pointer
+  |          ^^^^ value used here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+5 |     drop(data.clone()); // first CALL free
+  |              ++++++++
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `literal_double_free` (bin "literal_double_free") due to 1 previous error
+exit status: 101
+
+### uaf: cargo build --offline (literal transliteration, expected to be rejected)
+// Literal transliteration of the use-after-free sequence seen in the
+// disassembly: data = malloc(100); memset(...); free(data); puts(data);
+fn main() {
+    let mut data: Vec<u8> = vec![0u8; 100]; // malloc(0x64)
+    data[..99].fill(b'A');
+    drop(data); // CALL free
+    println!("{}", String::from_utf8_lossy(&data)); // CALL puts on the freed pointer
+}
+   Compiling literal_use_after_free v0.1.0 (/lit/uaf)
+error[E0382]: borrow of moved value: `data`
+ --> src/main.rs:7:44
+  |
+4 |     let mut data: Vec<u8> = vec![0u8; 100]; // malloc(0x64)
+  |         -------- move occurs because `data` has type `Vec<u8>`, which does not implement the `Copy` trait
+5 |     data[..99].fill(b'A');
+6 |     drop(data); // CALL free
+  |          ---- value moved here
+7 |     println!("{}", String::from_utf8_lossy(&data)); // CALL puts on the freed pointer
+  |                                            ^^^^^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+6 |     drop(data.clone()); // CALL free
+  |              ++++++++
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `literal_use_after_free` (bin "literal_use_after_free") due to 1 previous error
+exit status: 101
+

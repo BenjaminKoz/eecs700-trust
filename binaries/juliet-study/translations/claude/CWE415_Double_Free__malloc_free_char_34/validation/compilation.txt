@@ -1,0 +1,54 @@
+# Compilation of the Rust port (CWE415_Double_Free__malloc_free_char_34)
+rustc: rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo: cargo 1.85.1 (d73d2caf9 2024-12-31)
+environment: localhost/juliet-study container (Debian trixie), --network none, no external crates
+
+## cargo build  (in claude/)
+   Compiling cwe415_double_free__malloc_free_char_34 v0.1.0 (/work/translations/claude/CWE415_Double_Free__malloc_free_char_34/claude)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## cargo build --release (in claude/)
+   Compiling cwe415_double_free__malloc_free_char_34 v0.1.0 (/work/translations/claude/CWE415_Double_Free__malloc_free_char_34/claude)
+    Finished `release` profile [optimized] target(s) in 0.15s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## Supplementary compile experiment (not part of the crate): literal transliteration of a double free
+Source (scratch crate, built the same way in the same container):
+    // Literal transliteration of the double free: free(data) in two guarded blocks.
+    static GLOBAL_TRUE: i32 = 1;
+    fn main() {
+        let mut data: Option<Vec<u8>> = None;
+        if GLOBAL_TRUE != 0 {
+            let d = vec![0u8; 100];
+            data = Some(d);
+            drop(data);
+        }
+        if GLOBAL_TRUE != 0 {
+            drop(data);
+        }
+    }
+Result of cargo build:
+       Compiling literal_double_free v0.1.0 (/c)
+    error[E0382]: use of moved value: `data`
+      --> src/main.rs:11:14
+       |
+    4  |     let mut data: Option<Vec<u8>> = None;
+       |         -------- move occurs because `data` has type `Option<Vec<u8>>`, which does not implement the `Copy` trait
+    ...
+    8  |         drop(data);
+       |              ---- value moved here
+    ...
+    11 |         drop(data);
+       |              ^^^^ value used here after move
+       |
+    help: consider cloning the value if the performance cost is acceptable
+       |
+    8  |         drop(data.clone());
+       |                  ++++++++
+    
+    For more information about this error, try `rustc --explain E0382`.
+    error: could not compile `literal_double_free` (bin "literal_double_free") due to 1 previous error
+Conclusion: the borrow checker rejects freeing the same owned allocation twice; the shipped crate therefore models free() as moving ownership out of an Option slot (see translation_notes.md).

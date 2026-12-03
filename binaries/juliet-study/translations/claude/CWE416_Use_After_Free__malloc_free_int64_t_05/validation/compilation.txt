@@ -1,0 +1,48 @@
+# Compilation of the Rust port (CWE416_Use_After_Free__malloc_free_int64_t_05)
+rustc: rustc 1.85.1 (4eb161250 2025-03-15) (built from a source tarball)
+cargo: cargo 1.85.1 (d73d2caf9 2024-12-31)
+environment: localhost/juliet-study container (Debian trixie), --network none, no external crates
+
+## cargo build  (in claude/)
+   Compiling cwe416_use_after_free__malloc_free_int64_t_05 v0.1.0 (/work/translations/claude/CWE416_Use_After_Free__malloc_free_int64_t_05/claude)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## cargo build --release (in claude/)
+   Compiling cwe416_use_after_free__malloc_free_int64_t_05 v0.1.0 (/work/translations/claude/CWE416_Use_After_Free__malloc_free_int64_t_05/claude)
+    Finished `release` profile [optimized] target(s) in 0.17s
+exit status: 0 -> SUCCESS
+warnings: 0
+
+## Supplementary compile experiment (not part of the crate): literal transliteration of a use after free
+Source (scratch crate, built the same way in the same container; char variant, same ownership rule):
+    // Literal transliteration of the use after free: free(data); printLine(data);
+    fn print_line(line: &[u8]) { println!("{}", String::from_utf8_lossy(line)); }
+    fn main() {
+        let mut data = vec![b'A'; 100];
+        data[99] = 0;
+        drop(data);       // free(data)
+        print_line(&data); // printLine(data)
+    }
+Result of cargo build:
+       Compiling literal_use_after_free v0.1.0 (/c)
+    error[E0382]: borrow of moved value: `data`
+     --> src/main.rs:7:16
+      |
+    4 |     let mut data = vec![b'A'; 100];
+      |         -------- move occurs because `data` has type `Vec<u8>`, which does not implement the `Copy` trait
+    5 |     data[99] = 0;
+    6 |     drop(data);       // free(data)
+      |          ---- value moved here
+    7 |     print_line(&data); // printLine(data)
+      |                ^^^^^ value borrowed here after move
+      |
+    help: consider cloning the value if the performance cost is acceptable
+      |
+    6 |     drop(data.clone());       // free(data)
+      |              ++++++++
+    
+    For more information about this error, try `rustc --explain E0382`.
+    error: could not compile `literal_use_after_free` (bin "literal_use_after_free") due to 1 previous error
+Conclusion: the borrow checker rejects using an allocation after it has been released; the shipped crate models free() as moving ownership out of an Option slot (see translation_notes.md).

@@ -1,0 +1,59 @@
+# Differential fuzzing: original binary vs. Rust port (CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cpy_04, Case 2)
+
+Environment: every execution ran inside the localhost/juliet-study container (Debian trixie,
+--network none). Original: bin/CWE121_Stack_Based_Buffer_Overflow__src_char_declare_cpy_04 (unmodified). Rust: `cargo build --release` binary (column
+rust_release); the debug build (overflow checks on) was run on every input too (column rust_debug;
+dbg=rel = identical stdout and exit status between the two Rust builds).
+
+Corpus: gencorpus.py kind=none (seed 700), 15 inputs. The disassembly shows no stdin read in any application function (no fgets/scanf/read call), so assorted payloads were used to confirm input independence: empty, newline, 0, 1, -1, 10, INT_MAX, 200 'A', 32 NUL bytes, 128 random bytes, text, INT_MIN, a 20-digit number, printf-format text, 0xff bytes.
+Number of inputs: 15. Each input file was fed byte-for-byte as stdin to all three programs
+(timeout 10 s each); stdout (byte-exact via cmp), exit status, signal and stderr were captured.
+
+Classification:
+- match: identical stdout bytes and identical exit status.
+- SAFETY_DIVERGENCE: not a match, and the original died on a signal / printed a glibc heap error,
+  or the Rust port panicked (bounds/overflow/unwrap check) or died on a signal.
+- BEHAVIORAL_DIVERGENCE: not a match, with neither side crashing or panicking.
+C stdout is fully buffered on a pipe, so an original killed by a signal loses its buffered output;
+Rust stdout is line-buffered, so a panicking port still shows lines printed before the panic.
+Silent memory corruption that does not crash the original is only visible through stdout (the
+binary is not instrumented; no ASan rebuild is possible from the binary alone).
+
+Result: matches=0, behavioral divergences=0, safety divergences=15
+(Rust debug-vs-release differences: 0).
+
+Not performed: coverage-guided fuzzing, ASan/Valgrind instrumentation of the original, stderr
+comparison (stderr only used to detect panics / glibc errors), timing comparison.
+
+Columns: idx | input (first bytes, od -c) | original | rust_release | rust_debug | stdout equal (orig vs release) | dbg=rel | class
+
+idx  | input                              | original       | rust_release   | rust_debug     | stdout | dbg=rel   | class
+1    |                                    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+2    |  \n                                | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+3    |  0 \n                              | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+4    |  1 \n                              | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+5    |  - 1 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+6    |  1 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+7    |  2 1 4 7 4 8 3 6 4 7 \n            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+8    |  A A A A A A A A A A A A..(200B)   | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+9    |  \0 \0 \0 \0 \0 \0 \0 \0..(32B)    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+10   |  U b 345 n 245 002 - Q {..(128B)   | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+11   |  h e l l o w o r l d \n            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+12   |  - 2 1 4 7 4 8 3 6 4 8 \n          | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+13   |  9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+14   |  % s % s % n \n                    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+15   |  377 377 377 377 377 377 377 377 3 | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+TOTAL=15 MATCH=0 BEHAVIORAL=0 SAFETY=15 DEBUG_VS_RELEASE_DIFF=0
+--- first SAFETY_DIVERGENCE example: input #1
+[original stdout]
+Calling bad()...
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+Finished bad()
+[original stderr]
+[rust stdout]
+Calling bad()...
+[rust stderr]
+
+thread 'main' panicked at src/main.rs:12:9:
+range end index 100 out of range for slice of length 50
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

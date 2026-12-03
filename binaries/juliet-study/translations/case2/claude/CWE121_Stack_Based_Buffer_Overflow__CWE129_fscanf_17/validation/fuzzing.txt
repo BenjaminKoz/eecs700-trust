@@ -1,0 +1,103 @@
+# Differential fuzzing: original binary vs. Rust port (CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_17, Case 2)
+
+Environment: every execution ran inside the localhost/juliet-study container (Debian trixie,
+--network none). Original: bin/CWE121_Stack_Based_Buffer_Overflow__CWE129_fscanf_17 (unmodified). Rust: `cargo build --release` binary (column
+rust_release); the debug build (overflow checks on) was run on every input too (column rust_debug;
+dbg=rel = identical stdout and exit status between the two Rust builds).
+
+Corpus: gencorpus.py kind=int (Python random seed 700), 61 inputs: 31 hand-picked integers spanning INT_MIN-1, INT_MIN, large negatives, -11..-1, 0..20 (incl. 9/10/11 around the array bound), 50..10^6, INT_MAX, INT_MAX+1, 2^32-1, 2^32, 13 digits; 10 random 32-bit and 10 random [-50,60] integers; plus empty input, bare newline, non-numeric text, leading spaces, '+3', '-0', '3abc', '0x10', a 40-digit number and 64 random bytes.
+Number of inputs: 61. Each input file was fed byte-for-byte as stdin to all three programs
+(timeout 10 s each); stdout (byte-exact via cmp), exit status, signal and stderr were captured.
+
+Classification:
+- match: identical stdout bytes and identical exit status.
+- SAFETY_DIVERGENCE: not a match, and the original died on a signal / printed a glibc heap error,
+  or the Rust port panicked (bounds/overflow/unwrap check) or died on a signal.
+- BEHAVIORAL_DIVERGENCE: not a match, with neither side crashing or panicking.
+C stdout is fully buffered on a pipe, so an original killed by a signal loses its buffered output;
+Rust stdout is line-buffered, so a panicking port still shows lines printed before the panic.
+Silent memory corruption that does not crash the original is only visible through stdout (the
+binary is not instrumented; no ASan rebuild is possible from the binary alone).
+
+Result: matches=36, behavioral divergences=0, safety divergences=25
+(Rust debug-vs-release differences: 0).
+
+Not performed: coverage-guided fuzzing, ASan/Valgrind instrumentation of the original, stderr
+comparison (stderr only used to detect panics / glibc errors), timing comparison.
+
+Columns: idx | input (first bytes, od -c) | original | rust_release | rust_debug | stdout equal (orig vs release) | dbg=rel | class
+
+idx  | input                              | original       | rust_release   | rust_debug     | stdout | dbg=rel   | class
+1    |  - 2 1 4 7 4 8 3 6 4 9 \n          | SIGBUS         | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+2    |  - 2 1 4 7 4 8 3 6 4 8 \n          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+3    |  - 1 0 0 0 0 0 0 \n                | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+4    |  - 1 0 0 \n                        | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+5    |  - 1 1 \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+6    |  - 1 0 \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+7    |  - 2 \n                            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+8    |  - 1 \n                            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+9    |  0 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+10   |  1 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+11   |  2 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+12   |  5 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+13   |  8 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+14   |  9 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+15   |  1 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+16   |  1 1 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+17   |  1 2 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+18   |  1 5 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+19   |  1 6 \n                            | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+20   |  2 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+21   |  5 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+22   |  1 0 0 \n                          | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+23   |  1 0 0 0 \n                        | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+24   |  1 0 0 0 0 \n                      | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+25   |  1 0 0 0 0 0 \n                    | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+26   |  1 0 0 0 0 0 0 \n                  | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+27   |  2 1 4 7 4 8 3 6 4 7 \n            | SIGBUS         | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+28   |  2 1 4 7 4 8 3 6 4 8 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+29   |  4 2 9 4 9 6 7 2 9 5 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+30   |  4 2 9 4 9 6 7 2 9 6 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+31   |  9 9 9 9 9 9 9 9 9 9 9 9 9 \n      | SIGBUS         | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+32   |  - 1 3 2 3 6 0 6 5 9 7 \n          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+33   |  8 5 8 2 9 8 4 5 7 \n              | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+34   |  - 9 0 9 0 0 6 6 2 1 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+35   |  4 8 6 3 1 4 1 6 3 \n              | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+36   |  - 4 4 2 3 2 4 5 7 0 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+37   |  1 1 2 6 9 2 8 5 5 \n              | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+38   |  - 1 8 8 6 7 6 5 4 8 6 \n          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+39   |  2 2 5 7 4 9 0 6 4 \n              | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+40   |  2 8 5 9 9 9 0 5 1 \n              | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+41   |  - 2 9 4 1 6 7 0 4 9 \n            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+42   |  1 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+43   |  3 3 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+44   |  2 6 \n                            | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+45   |  - 4 0 \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+46   |  5 5 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+47   |  - 2 9 \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+48   |  1 7 \n                            | SIGSEGV        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+49   |  5 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+50   |  - 3 7 \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+51   |  - 2 \n                            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+52   |                                    | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+53   |  \n                                | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+54   |  a b c \n                          | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+55   |  7 \n                              | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+56   |  + 3 \n                            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+57   |  - 0 \n                            | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+58   |  3 a b c \n                        | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+59   |  0 x 1 0 \n                        | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+60   |  9 9 9 9 9 9 9 9 9 9 9 9..(41B)    | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+61   |  030 327 320 o 237 264 2..(64B)    | exit(0)        | exit(0)        | exit(0)        | same   | yes       | match
+TOTAL=61 MATCH=36 BEHAVIORAL=0 SAFETY=25 DEBUG_VS_RELEASE_DIFF=0
+--- first SAFETY_DIVERGENCE example: input #1
+[original stdout]
+[original stderr]
+timeout: the monitored command dumped core
+[rust stdout]
+Calling bad()...
+[rust stderr]
+
+thread 'main' panicked at src/main.rs:41:13:
+index out of bounds: the len is 10 but the index is 2147483647
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

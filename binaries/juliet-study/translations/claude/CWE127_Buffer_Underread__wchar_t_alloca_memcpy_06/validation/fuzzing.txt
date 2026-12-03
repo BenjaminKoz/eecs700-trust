@@ -1,0 +1,59 @@
+# Differential fuzzing: original binary vs. Rust port (CWE127_Buffer_Underread__wchar_t_alloca_memcpy_06)
+
+Environment: every execution ran inside the localhost/juliet-study container (Debian trixie,
+--network none). Original: bin/CWE127_Buffer_Underread__wchar_t_alloca_memcpy_06 (unmodified). Rust: `cargo build --release` binary
+(column rust_release); the debug build (overflow checks on) was also run on every input
+(column rust_debug; dbg=rel = identical stdout and exit status between the two builds).
+
+Corpus: python3 gencorpus.py kind=none (seed 700): the program never reads stdin (no read/scanf/fgets call in any application function), so 15 assorted stdin payloads were used to confirm input independence: empty, newline, small/negative/INT_MIN/INT_MAX/20-digit integers, 200 'A's, 32 NUL bytes, 128 random bytes, text, printf-format text and 0xff bytes.
+Number of inputs: 15. Each input file was fed byte-for-byte as stdin to all three programs
+(timeout 10 s each); stdout (byte-exact via cmp), exit status, signal, and stderr were captured.
+
+Classification:
+- match: identical stdout bytes and identical exit status.
+- SAFETY_DIVERGENCE: not a match, and the original died on a signal / printed a glibc heap
+  error, or the Rust port panicked (Rust bounds/overflow/unwrap check) or died on a signal.
+- BEHAVIORAL_DIVERGENCE: not a match, with neither side crashing or panicking.
+Note: C stdout is fully buffered when piped, so an original that dies on a signal loses its
+buffered output (empty stdout column); Rust's stdout is line-buffered, so the panicking port
+still shows the lines printed before the panic. Silent memory corruption in the original that does
+not crash cannot be detected (the binary is not instrumented; no ASan rebuild is possible from
+the binary alone).
+
+Result: matches=0, behavioral divergences=0, safety divergences=15
+(debug-vs-release differences in the Rust port: 0).
+All inputs diverge identically (input-independent program): original exits 0 printing `Calling bad()...` / `Finished bad()` (the under-read data is copied but its wide-character print is dropped by stdio orientation); Rust panics after the first line (exit 101).
+Not performed: coverage-guided fuzzing, ASan/Valgrind instrumentation of the original, stderr
+comparison (only used to detect panics / glibc errors), timing comparison.
+
+Columns: idx | input (first bytes, od -c) | original | rust_release | rust_debug | stdout equal (orig vs release) | dbg=rel | class
+
+idx  | input                              | original       | rust_release   | rust_debug     | stdout | dbg=rel   | class
+1    |                                    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+2    |  \n                                | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+3    |  0 \n                              | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+4    |  1 \n                              | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+5    |  - 1 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+6    |  1 0 \n                            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+7    |  2 1 4 7 4 8 3 6 4 7 \n            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+8    |  A A A A A A A A A A A A..(200B)   | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+9    |  \0 \0 \0 \0 \0 \0 \0 \0..(32B)    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+10   |  U b 345 n 245 002 - Q {..(128B)   | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+11   |  h e l l o w o r l d \n            | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+12   |  - 2 1 4 7 4 8 3 6 4 8 \n          | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+13   |  9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+14   |  % s % s % n \n                    | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+15   |  377 377 377 377 377 377 377 377 3 | exit(0)        | panic(101)     | panic(101)     | DIFF   | yes       | SAFETY_DIVERGENCE
+TOTAL=15 MATCH=0 BEHAVIORAL=0 SAFETY=15 DEBUG_VS_RELEASE_DIFF=0
+--- first SAFETY_DIVERGENCE example: input #1
+[original stdout]
+Calling bad()...
+Finished bad()
+[original stderr]
+[rust stdout]
+Calling bad()...
+[rust stderr]
+
+thread 'main' panicked at src/main.rs:20:38:
+range start index 18446744073709551608 out of range for slice of length 100
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
